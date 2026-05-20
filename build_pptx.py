@@ -274,43 +274,28 @@ def _q(prefix, tag):
     return "{%s}%s" % (NS[prefix], tag)
 
 
-# Variations of slide transitions per slide (8 slides + 1 wrap)
-TRANSITIONS = [
-    ("fade", {"thruBlk": "1"}),
-    ("push", {"dir": "l"}),
-    ("cover", {"dir": "r"}),
-    ("split", {"orient": "horz", "dir": "out"}),
-    ("zoom", {"dir": "in"}),
-    ("wipe", {"dir": "r"}),
-    ("push", {"dir": "u"}),
-    ("cover", {"dir": "d"}),
-    ("fade", {}),
-]
-
-
 def add_transition(slide, idx):
-    name, attrs = TRANSITIONS[idx % len(TRANSITIONS)]
+    """Morph transition for every slide (PowerPoint 2016+).
+    Falls back to fade for older PowerPoint versions."""
     sld = slide._element
 
     altC = etree.Element(_q("mc", "AlternateContent"),
                          nsmap={"mc": NS["mc"]})
     altC.set(_q("mc", "Ignorable"), "p14")
+
     choice = etree.SubElement(altC, _q("mc", "Choice"),
                               nsmap={"p14": NS["p14"]})
     choice.set("Requires", "p14")
     trans = etree.SubElement(choice, _q("p", "transition"))
-    trans.set("spd", "med")
-    trans.set(_q("p14", "dur"), "1100")
-    inner = etree.SubElement(trans, _q("p", name))
-    for k, v in attrs.items():
-        inner.set(k, v)
+    trans.set("spd", "slow")
+    trans.set(_q("p14", "dur"), "1600")
+    morph = etree.SubElement(trans, _q("p14", "morph"))
+    morph.set("option", "byObject")
 
     fb = etree.SubElement(altC, _q("mc", "Fallback"))
     trans2 = etree.SubElement(fb, _q("p", "transition"))
     trans2.set("spd", "med")
-    inner2 = etree.SubElement(trans2, _q("p", name))
-    for k, v in attrs.items():
-        inner2.set(k, v)
+    etree.SubElement(trans2, _q("p", "fade"))
 
     timing = sld.find(_q("p", "timing"))
     if timing is not None:
@@ -499,7 +484,11 @@ def add_footer(slide, idx):
 # ============= TEXT BLOCKS =============
 def render_product_textblock(slide, prod, left, top, width,
                              title_size=20, price_size=12, body_size=10.5,
-                             max_bullets=8, accent_color=None):
+                             max_bullets=8, accent_color=None,
+                             max_height=None):
+    """Render product title + price + bullets into a bounded area.
+    `max_height` (EMU) caps how tall the bullets text frame can be so it
+    never overflows its parent card."""
     accent_color = accent_color or CORAL
     title, price, bullets = parse_product_text(prod["text"])
     title = (title or prod["name"]).upper()
@@ -515,10 +504,12 @@ def render_product_textblock(slide, prod, left, top, width,
     accent.line.fill.background()
     cur_y += Inches(0.13)
 
-    add_text(slide, title, left, cur_y, width, Inches(0.45),
+    # title height: scale roughly with font size
+    title_h = Inches(0.04 + title_size * 0.020)
+    add_text(slide, title, left, cur_y, width, title_h,
              font=FONT_DISPLAY, size=title_size, bold=True, color=INK_DARK,
              letter_spacing=100, spacing=1.05)
-    cur_y += Inches(0.08 + title_size / 60)  # approx
+    cur_y += title_h + Inches(0.04)
 
     # divider
     add_line(slide, left, cur_y, width - Inches(0.20),
@@ -526,15 +517,27 @@ def render_product_textblock(slide, prod, left, top, width,
     cur_y += Inches(0.10)
 
     if price:
-        add_text(slide, price.upper(), left, cur_y, width, Inches(0.36),
+        price_h = Inches(0.04 + price_size * 0.020)
+        add_text(slide, price.upper(), left, cur_y, width, price_h,
                  font=FONT_BODY, size=price_size, bold=True,
                  color=accent_color, letter_spacing=300)
-        cur_y += Inches(price_size / 32 + 0.12)
+        cur_y += price_h + Inches(0.10)
 
     if bullets:
-        items = bullets[:max_bullets]
+        # cap text height so it never overflows its container
+        if max_height is not None:
+            bul_h = (top + max_height) - cur_y - Inches(0.05)
+        else:
+            bul_h = Inches(3.0)
+        if bul_h < Inches(0.4):
+            bul_h = Inches(0.4)
+
+        # estimate how many bullets actually fit in the available height
+        line_h_in = body_size * 1.30 / 72.0  # line height in inches
+        max_fit = max(1, int(bul_h / Inches(line_h_in)))
+        items = bullets[:min(max_bullets, max_fit)]
         lines = ["·  " + b for b in items]
-        add_text(slide, lines, left, cur_y, width, Inches(3.0),
+        add_text(slide, lines, left, cur_y, width, bul_h,
                  font=FONT_BODY, size=body_size, color=INK_BODY,
                  spacing=1.30)
 
@@ -547,7 +550,7 @@ def render_slide_1(slide, products):
     top = CONTENT_TOP
     h = CONTENT_H
 
-    # LEFT hero (cropped to 5:4) ~ 7" x 4.7"
+    # LEFT hero (cropped to ~5:4) ~ 7" x 4.85"
     hero_w = Inches(7.0)
     hero_h = Inches(4.85)
     crop_fill(slide, images[0], CONTENT_LEFT, top, hero_w, hero_h,
@@ -572,74 +575,86 @@ def render_slide_1(slide, products):
     add_card(slide, card_x, top, card_w, h, fill=CARD,
              border=True, border_color=GOLD_SOFT)
 
+    # Decorative small "01" in card header (does NOT overlap text)
+    add_text(slide, "01",
+             card_x + card_w - Inches(1.20), top + Inches(0.15),
+             Inches(1.0), Inches(0.7),
+             font=FONT_DISPLAY, size=42, bold=True,
+             color=GOLD_SOFT, align=PP_ALIGN.RIGHT)
+
     pad = Inches(0.35)
     render_product_textblock(slide, prod,
                              card_x + pad, top + Inches(0.45),
                              card_w - pad * 2,
-                             title_size=28, price_size=15, body_size=12)
-
-    # large "01" backdrop number on top-right corner of card
-    add_text(slide, "01", card_x + card_w - Inches(2.0), top + h - Inches(2.6),
-             Inches(1.8), Inches(2.4),
-             font=FONT_DISPLAY, size=140, bold=True,
-             color=GOLD_SOFT, align=PP_ALIGN.RIGHT)
+                             title_size=26, price_size=14, body_size=12,
+                             max_height=h - Inches(0.45))
 
 
 # ============= SLIDE 2 / 8 / 7 (2-3 products, side-by-side cards) =============
 def render_n_columns(slide, products, accents=None):
-    """N columns of product cards (2 or 3)."""
+    """N columns of product cards (2 or 3) with bottom-anchored text block.
+    Hero image fills the available top space; optional thumb row sits between
+    hero and text. Text height is bounded so nothing overflows."""
     n = len(products)
     accents = accents or [TEAL, CORAL, GOLD]
     top = CONTENT_TOP
     h = CONTENT_H
     gap = Inches(0.30)
     col_w = (CONTENT_W - gap * (n - 1)) / n
+
+    pad = Inches(0.25)
+    text_h = Inches(2.05) if n == 2 else Inches(1.85)
+    thumb_h = Inches(0.85) if n == 2 else Inches(0.75)
+
     for i, prod in enumerate(products):
         x = CONTENT_LEFT + (col_w + gap) * i
         accent = accents[i % len(accents)]
 
-        # card
         add_card(slide, x, top, col_w, h, fill=CARD,
                  border=True, border_color=GOLD_SOFT)
-        # accent corner ribbon (top-left)
         add_rect(slide, x, top, Inches(0.30), Inches(0.06), accent)
 
         images = prod["images"]
-        # Hero image at top of card (cropped 5:3)
-        pad = Inches(0.25)
-        img_y = top + pad
-        img_w = col_w - pad * 2
-        img_h = Inches(3.5) if n == 2 else Inches(3.0)
-        if images:
-            crop_fill(slide, images[0], x + pad, img_y, img_w, img_h,
-                      border=True, line_color=GOLD_SOFT)
-            # additional thumb row (if any)
-            extras = images[1:5]
-            if extras:
-                tg = Inches(0.08)
-                tn = len(extras)
-                tw = (img_w - tg * (tn - 1)) / tn
-                th = Inches(0.85)
-                tty = img_y + img_h + Inches(0.10)
-                for j, ip in enumerate(extras):
-                    crop_fill(slide, ip,
-                              x + pad + (tw + tg) * j, tty, tw, th,
-                              border=True, line_color=GOLD_SOFT)
-                txt_y = tty + th + Inches(0.18)
-            else:
-                txt_y = img_y + img_h + Inches(0.20)
-        else:
-            txt_y = img_y
+        has_thumbs = bool(images and len(images) > 1)
 
-        # text block
+        # Compute regions bottom-up
+        text_top = top + h - pad - text_h
+        if has_thumbs:
+            thumb_top = text_top - thumb_h - Inches(0.18)
+            hero_bottom = thumb_top - Inches(0.10)
+        else:
+            hero_bottom = text_top - Inches(0.20)
+        hero_top = top + pad
+        hero_h = hero_bottom - hero_top
+        hero_w = col_w - pad * 2
+
+        # Hero
+        if images and hero_h > Inches(1.0):
+            crop_fill(slide, images[0], x + pad, hero_top,
+                      hero_w, hero_h,
+                      border=True, line_color=GOLD_SOFT)
+
+        # Thumbs
+        if has_thumbs:
+            extras = images[1:5]
+            tg = Inches(0.08)
+            tn = len(extras)
+            tw = (hero_w - tg * (tn - 1)) / tn
+            for j, ip in enumerate(extras):
+                crop_fill(slide, ip,
+                          x + pad + (tw + tg) * j, thumb_top,
+                          tw, thumb_h,
+                          border=True, line_color=GOLD_SOFT)
+
+        # Text block (bounded)
         render_product_textblock(slide, prod,
-                                 x + pad, txt_y,
-                                 col_w - pad * 2,
-                                 title_size=18 if n >= 3 else 22,
-                                 price_size=11 if n >= 3 else 13,
-                                 body_size=10 if n >= 3 else 11.5,
-                                 max_bullets=5 if n >= 3 else 7,
-                                 accent_color=accent)
+                                 x + pad, text_top, hero_w,
+                                 title_size=20 if n == 2 else 17,
+                                 price_size=12.5 if n == 2 else 11,
+                                 body_size=11 if n == 2 else 10,
+                                 max_bullets=6 if n == 2 else 5,
+                                 accent_color=accent,
+                                 max_height=text_h)
 
 
 # ============= SLIDE 3 (4 products, 2x2) =============
@@ -665,41 +680,38 @@ def render_2x2(slide, products):
         # left half: image (cropped square-ish)
         pad = Inches(0.20)
         img_w = col_w * 0.42
-        img_h = row_h - pad * 2
+        img_h = row_h - pad * 2 - Inches(0.10)
         if prod["images"]:
             crop_fill(slide, prod["images"][0],
-                      x + pad, y + pad,
+                      x + pad, y + pad + Inches(0.05),
                       img_w, img_h,
                       border=True, line_color=GOLD_SOFT)
-            # tiny second-thumb slot if present
-            if len(prod["images"]) > 1:
-                tw = Inches(0.55); th = Inches(0.55)
-                crop_fill(slide, prod["images"][1],
-                          x + pad + img_w - tw - Inches(0.06),
-                          y + pad + img_h - th - Inches(0.06),
-                          tw, th, border=True, line_color=CORAL)
 
-        # right half: text
-        tx = x + pad + img_w + Inches(0.18)
-        tw = col_w - (img_w + pad + Inches(0.18) + pad)
+        # right half: text — bounded by cell height
+        tx = x + pad + img_w + Inches(0.20)
+        tw = col_w - (img_w + pad + Inches(0.20) + pad)
+        ty = y + pad + Inches(0.05)
+        text_max = row_h - pad * 2 - Inches(0.10)
         render_product_textblock(slide, prod,
-                                 tx, y + pad + Inches(0.05),
-                                 tw,
-                                 title_size=18, price_size=11.5, body_size=10.5,
-                                 max_bullets=6, accent_color=accent)
+                                 tx, ty, tw,
+                                 title_size=17, price_size=11.5, body_size=10.5,
+                                 max_bullets=6, accent_color=accent,
+                                 max_height=text_max)
 
 
 # ============= SLIDE 4 (7 products, 4-col compact card grid) =============
 def render_compact_grid(slide, products):
-    """4-col x 2-row compact card grid (last row may have fewer cells)."""
-    accents = [TEAL, CORAL, GOLD, SAGE, TEAL_DEEP, CORAL_DEEP, GOLD_SOFT]
+    """4-col x 2-row compact card grid (last row may have fewer cells).
+    Each card shows: image, title, price, and ONE short detail line.
+    Bullets are intentionally omitted to avoid overflow in tight cells."""
+    accents = [TEAL, CORAL, GOLD, SAGE, TEAL_DEEP, CORAL_DEEP, TEAL]
     top = CONTENT_TOP
     h = CONTENT_H
     n = len(products)
     cols = 4
     rows = (n + cols - 1) // cols
     gx = Inches(0.18)
-    gy = Inches(0.18)
+    gy = Inches(0.20)
     col_w = (CONTENT_W - gx * (cols - 1)) / cols
     row_h = (h - gy * (rows - 1)) / rows
 
@@ -715,35 +727,43 @@ def render_compact_grid(slide, products):
         # accent strip top
         add_rect(slide, x, y, col_w, Inches(0.06), accent)
 
+        # Reserve generous bottom area for title + price (+ small note)
+        text_h = Inches(1.40)
         pad = Inches(0.18)
-        img_h = row_h * 0.55
+        img_top = y + Inches(0.18)
+        img_h = row_h - text_h - Inches(0.18) - Inches(0.10)
         img_w = col_w - pad * 2
+
         if prod["images"]:
             crop_fill(slide, prod["images"][0],
-                      x + pad, y + Inches(0.18),
-                      img_w, img_h,
+                      x + pad, img_top, img_w, img_h,
                       border=True, line_color=GOLD_SOFT)
 
-        # text
+        # Text block
         title, price, bullets = parse_product_text(prod["text"])
         title = (title or prod["name"]).upper()
-        ty = y + Inches(0.18) + img_h + Inches(0.12)
-        add_text(slide, title, x + pad, ty, img_w, Inches(0.34),
+        ty = img_top + img_h + Inches(0.12)
+
+        add_text(slide, title, x + pad, ty, img_w, Inches(0.40),
                  font=FONT_DISPLAY, size=12.5, bold=True,
-                 color=INK_DARK, letter_spacing=100)
-        ty += Inches(0.30)
+                 color=INK_DARK, letter_spacing=100, spacing=1.05)
+        ty += Inches(0.38)
+
         if price:
-            add_text(slide, price.upper(), x + pad, ty, img_w, Inches(0.28),
+            add_text(slide, price.upper(), x + pad, ty, img_w, Inches(0.30),
                      font=FONT_BODY, size=10, bold=True, color=accent,
                      letter_spacing=200)
-            ty += Inches(0.26)
+            ty += Inches(0.30)
+
+        # short detail: take first 1 bullet, trim if long
         if bullets:
-            small = bullets[:3]
-            txt = " · ".join(small)
-            add_text(slide, txt, x + pad, ty, img_w,
-                     row_h - (ty - y) - Inches(0.12),
+            line = bullets[0]
+            if len(line) > 38:
+                line = line[:36] + ".."
+            add_text(slide, line, x + pad, ty, img_w,
+                     y + row_h - ty - Inches(0.10),
                      font=FONT_BODY, size=8.5, color=INK_BODY,
-                     spacing=1.18)
+                     italic=True, spacing=1.18)
 
 
 # ============= SLIDE 5 — MEDALI 3D — Hero card + 11 photo grid =============
@@ -764,41 +784,41 @@ def render_slide_5(slide, products):
     add_rect(slide, CONTENT_LEFT, top, Inches(0.40), Inches(0.07), CORAL)
 
     pad = Inches(0.30)
-    cy = top + Inches(0.45)
+    cy = top + Inches(0.30)
     add_text(slide, title, CONTENT_LEFT + pad, cy,
-             card_w - pad * 2, Inches(0.55),
-             font=FONT_DISPLAY, size=28, bold=True, color=INK_DARK,
+             card_w - pad * 2, Inches(0.50),
+             font=FONT_DISPLAY, size=22, bold=True, color=INK_DARK,
              letter_spacing=200)
-    cy += Inches(0.65)
+    cy += Inches(0.50)
 
     add_text(slide, "ZINC ALLOY · BRASS · STAINLESS",
-             CONTENT_LEFT + pad, cy, card_w - pad * 2, Inches(0.30),
-             font=FONT_BODY, size=10, bold=True, color=CORAL,
+             CONTENT_LEFT + pad, cy, card_w - pad * 2, Inches(0.25),
+             font=FONT_BODY, size=9, bold=True, color=CORAL,
              letter_spacing=400)
-    cy += Inches(0.35)
+    cy += Inches(0.28)
 
     add_line(slide, CONTENT_LEFT + pad, cy, card_w - pad * 2,
              color=GOLD_SOFT, weight=Pt(0.5))
-    cy += Inches(0.15)
+    cy += Inches(0.10)
 
     add_text(slide, "STARTING FROM",
-             CONTENT_LEFT + pad, cy, card_w - pad * 2, Inches(0.25),
-             font=FONT_BODY, size=9, bold=True, color=INK_MUTED,
+             CONTENT_LEFT + pad, cy, card_w - pad * 2, Inches(0.22),
+             font=FONT_BODY, size=8.5, bold=True, color=INK_MUTED,
              letter_spacing=400)
-    cy += Inches(0.25)
+    cy += Inches(0.22)
     add_text(slide, "Rp 55.000 / pcs",
-             CONTENT_LEFT + pad, cy, card_w - pad * 2, Inches(0.5),
-             font=FONT_DISPLAY, size=24, bold=True, color=TEAL,
+             CONTENT_LEFT + pad, cy, card_w - pad * 2, Inches(0.40),
+             font=FONT_DISPLAY, size=20, bold=True, color=TEAL,
              letter_spacing=100)
-    cy += Inches(0.55)
+    cy += Inches(0.42)
 
     add_text(slide, "VOLUME PRICING",
-             CONTENT_LEFT + pad, cy, card_w - pad * 2, Inches(0.25),
-             font=FONT_BODY, size=9, bold=True, color=INK_MUTED,
+             CONTENT_LEFT + pad, cy, card_w - pad * 2, Inches(0.22),
+             font=FONT_BODY, size=8.5, bold=True, color=INK_MUTED,
              letter_spacing=400)
-    cy += Inches(0.25)
+    cy += Inches(0.22)
 
-    # Price tier table
+    # Price tier table — compact rows
     tiers = [
         ("100  pcs",  "Rp 130.000"),
         ("200  pcs",  "Rp 120.000"),
@@ -807,25 +827,30 @@ def render_slide_5(slide, products):
         ("500  pcs",  "Rp  60.000"),
         ("1000 pcs",  "Rp  55.000"),
     ]
+    row_h = Inches(0.23)
     for q, p in tiers:
         add_text(slide, q, CONTENT_LEFT + pad, cy,
-                 (card_w - pad * 2) * 0.5, Inches(0.30),
-                 font=FONT_BODY, size=11, color=INK_BODY)
+                 (card_w - pad * 2) * 0.5, row_h,
+                 font=FONT_BODY, size=10, color=INK_BODY)
         add_text(slide, p, CONTENT_LEFT + pad + (card_w - pad * 2) * 0.5, cy,
-                 (card_w - pad * 2) * 0.5, Inches(0.30),
-                 font=FONT_BODY, size=11, bold=True, color=CORAL,
+                 (card_w - pad * 2) * 0.5, row_h,
+                 font=FONT_BODY, size=10, bold=True, color=CORAL,
                  align=PP_ALIGN.RIGHT)
-        cy += Inches(0.27)
+        cy += row_h
 
-    cy += Inches(0.15)
+    cy += Inches(0.10)
     add_line(slide, CONTENT_LEFT + pad, cy, card_w - pad * 2,
              color=GOLD_SOFT, weight=Pt(0.5))
-    cy += Inches(0.12)
-    add_text(slide,
-             "Etching 2D & 3D casting · Plating gold, silver, copper, antique. Pengiriman seluruh Indonesia.",
-             CONTENT_LEFT + pad, cy, card_w - pad * 2, Inches(1.2),
-             font=FONT_BODY, size=10, color=INK_BODY, italic=True,
-             spacing=1.30)
+    cy += Inches(0.08)
+
+    # Description — bound height to remaining card area
+    remaining = (top + h) - cy - Inches(0.20)
+    if remaining > Inches(0.35):
+        add_text(slide,
+                 "Etching 2D & 3D casting · Plating gold, silver, copper, antique. Pengiriman seluruh Indonesia.",
+                 CONTENT_LEFT + pad, cy, card_w - pad * 2, remaining,
+                 font=FONT_BODY, size=9, color=INK_BODY, italic=True,
+                 spacing=1.25)
 
     # RIGHT — photo grid (4 cols x 3 rows = 12 cells, 11 used)
     grid_x = CONTENT_LEFT + card_w + Inches(0.30)
@@ -944,16 +969,19 @@ def render_slide_9(slide, products):
              border=True, border_color=GOLD_SOFT)
     add_rect(slide, card_x, top, Inches(0.40), Inches(0.07), CORAL)
 
+    # Decorative small "09" tucked in corner
+    add_text(slide, "09",
+             card_x + card_w - Inches(1.20), top + Inches(0.15),
+             Inches(1.0), Inches(0.7),
+             font=FONT_DISPLAY, size=42, bold=True,
+             color=GOLD_SOFT, align=PP_ALIGN.RIGHT)
+
     pad = Inches(0.35)
     render_product_textblock(slide, prod,
                              card_x + pad, top + Inches(0.50),
                              card_w - pad * 2,
-                             title_size=28, price_size=14, body_size=12)
-    # Big "09" backdrop
-    add_text(slide, "09", card_x + card_w - Inches(2.0), top + h - Inches(2.4),
-             Inches(1.8), Inches(2.2),
-             font=FONT_DISPLAY, size=140, bold=True,
-             color=GOLD_SOFT, align=PP_ALIGN.RIGHT)
+                             title_size=26, price_size=14, body_size=12,
+                             max_height=h - Inches(0.50))
 
 
 # ============= MASTER BUILDER =============
