@@ -1,7 +1,11 @@
 """
-LUXURY CATALOGUE - PowerPoint Builder (9 slides)
-Setiap slide = isi 1 folder dari materi/ (SLIDE 1 .. SLIDE 9).
-Tema dark + gold, animasi entrance, transisi antar slide.
+CREATIVE EDITORIAL CATALOG — PowerPoint Builder
+9 slides, satu slide per folder. Tema modern editorial:
+cream + deep teal + warm coral + gold.
+
+- Animasi: SEMUA element fade-in OTOMATIS bersamaan saat slide muncul.
+- Transisi antar slide: motion (fade-through-black, push, cover, dll).
+- Gambar di-CROP center-fill agar layout rapi & seragam.
 """
 import os
 from pathlib import Path
@@ -13,19 +17,31 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from lxml import etree
 
-# ---------- THEME ----------
-COLOR_BG_DARK = RGBColor(0x0A, 0x14, 0x22)
-COLOR_BG_DARK_ALT = RGBColor(0x14, 0x1F, 0x33)
-COLOR_PANEL = RGBColor(0x12, 0x1C, 0x2E)
-COLOR_GOLD = RGBColor(0xD4, 0xAF, 0x37)
-COLOR_GOLD_LIGHT = RGBColor(0xE8, 0xC9, 0x6A)
-COLOR_GOLD_DEEP = RGBColor(0xA8, 0x84, 0x1F)
-COLOR_WHITE = RGBColor(0xF6, 0xF2, 0xE8)
-COLOR_SOFT = RGBColor(0xC6, 0xC2, 0xB8)
-COLOR_MUTED = RGBColor(0x8A, 0x8A, 0x8A)
+# ============= PALETTE — CREATIVE EDITORIAL =============
+BG          = RGBColor(0xF4, 0xEF, 0xE3)  # warm cream canvas
+BG_SOFT     = RGBColor(0xEC, 0xE3, 0xD0)  # tinted cream
+CARD        = RGBColor(0xFF, 0xFF, 0xFF)  # white card
 
-FONT_TITLE = "Georgia"
-FONT_BODY = "Calibri"
+INK_DARK    = RGBColor(0x14, 0x2F, 0x43)  # deep teal/navy (titles)
+INK_BODY    = RGBColor(0x33, 0x2E, 0x29)  # warm dark (body)
+INK_MUTED   = RGBColor(0x82, 0x7A, 0x70)  # muted body
+
+TEAL        = RGBColor(0x0F, 0x4C, 0x5C)  # primary brand
+TEAL_DEEP   = RGBColor(0x07, 0x35, 0x42)
+TEAL_SOFT   = RGBColor(0x9D, 0xC4, 0xC7)
+
+CORAL       = RGBColor(0xC9, 0x5D, 0x3F)  # accent energy
+CORAL_DEEP  = RGBColor(0x9C, 0x44, 0x2C)
+CORAL_SOFT  = RGBColor(0xF1, 0xC8, 0xB4)
+
+GOLD        = RGBColor(0xC8, 0x9C, 0x55)  # warm gold
+GOLD_SOFT   = RGBColor(0xE5, 0xCD, 0xA0)
+SAGE        = RGBColor(0x8F, 0xA9, 0x8C)
+
+# ============= TYPOGRAPHY =============
+FONT_DISPLAY = "Georgia"      # serif display (titles)
+FONT_BODY    = "Calibri"      # clean sans
+FONT_NUM     = "Georgia"      # numerals
 
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
@@ -34,11 +50,12 @@ ROOT = Path(__file__).parent.resolve()
 MATERI = ROOT / "materi"
 OUT = ROOT / "PRESENTASI_LUXURY_BANI.pptx"
 
-BRAND_NAME = "BANI CUSTOM"
+BRAND = "BANI CUSTOM"
+TAGLINE = "PREMIUM CRAFTED · SINCE 2024"
 
-SECTION_META = {
+SECTION_TITLE = {
     "SLIDE 1": "CUSTOM BOX",
-    "SLIDE 2": "CUSTOM BOX PRINTING & STATIONERY",
+    "SLIDE 2": "BOX PRINTING & STATIONERY",
     "SLIDE 3": "SIGNATURE MERCHANDISE",
     "SLIDE 4": "PREMIUM PACKAGING & TRAVEL",
     "SLIDE 5": "MEDALI 3D",
@@ -47,19 +64,31 @@ SECTION_META = {
     "SLIDE 8": "APPAREL PRINTING",
     "SLIDE 9": "CUSTOM PACK",
 }
+SECTION_KICKER = {
+    "SLIDE 1": "01  ·  COLLECTION",
+    "SLIDE 2": "02  ·  COLLECTION",
+    "SLIDE 3": "03  ·  COLLECTION",
+    "SLIDE 4": "04  ·  COLLECTION",
+    "SLIDE 5": "05  ·  COLLECTION",
+    "SLIDE 6": "06  ·  COLLECTION",
+    "SLIDE 7": "07  ·  COLLECTION",
+    "SLIDE 8": "08  ·  COLLECTION",
+    "SLIDE 9": "09  ·  COLLECTION",
+}
 
-# Layout regions
-HEADER_H = Inches(1.15)
-FOOTER_H = Inches(0.40)
-CONTENT_TOP = HEADER_H + Inches(0.10)        # 1.25
-CONTENT_BOTTOM = SLIDE_H - FOOTER_H - Inches(0.10)  # 7.0
-CONTENT_LEFT = Inches(0.55)
-CONTENT_RIGHT = SLIDE_W - Inches(0.55)
+# Layout
+HEADER_H = Inches(1.20)
+FOOTER_H = Inches(0.45)
+PAD = Inches(0.55)
+CONTENT_TOP = HEADER_H + Inches(0.05)
+CONTENT_BOTTOM = SLIDE_H - FOOTER_H - Inches(0.05)
+CONTENT_LEFT = PAD
+CONTENT_RIGHT = SLIDE_W - PAD
 CONTENT_W = CONTENT_RIGHT - CONTENT_LEFT
 CONTENT_H = CONTENT_BOTTOM - CONTENT_TOP
 
 
-# ---------- DATA ----------
+# ============= DATA =============
 def discover_products():
     sections = []
     for slide_dir in sorted(MATERI.iterdir(), key=lambda p: int(p.name.split()[-1])):
@@ -94,8 +123,7 @@ def parse_product_text(raw):
     price = None
     bullets = []
     for ln in lines[1:]:
-        low = ln.lower()
-        if low.startswith("harga"):
+        if ln.lower().startswith("harga"):
             price = ln
         else:
             if "*" in ln:
@@ -106,59 +134,86 @@ def parse_product_text(raw):
     return title, price, bullets
 
 
-# ---------- IMAGE ----------
+# ============= IMAGE =============
 def img_aspect(path):
     try:
         with Image.open(path) as im:
             w, h = im.size
-        return w / h if h else 1.0
+        return (w / h) if h else 1.0
     except Exception:
         return 1.0
 
 
-def fit_image(slide, path, left, top, width, height, border=True, fill=False):
-    """Fit-inside placement; optional gold border. If fill=True, crop-to-fill (centred)."""
+def crop_fill(slide, path, left, top, width, height,
+              border=True, line_color=None, line_w=Pt(0.5)):
+    """Place image filling the box exactly via center-crop."""
     a = img_aspect(path)
     box_a = width / height
-    if fill:
-        # crop-to-fill: image covers the box, may overflow then we use cropping via 'srcRect' (not supported simply)
-        # fallback: stretch to box; aesthetics still ok for thumbs
-        pic = slide.shapes.add_picture(path, left, top, width, height)
-    else:
-        if a > box_a:
-            w = width
-            h = int(width / a)
-        else:
-            h = height
-            w = int(height * a)
-        x = int(left + (width - w) / 2)
-        y = int(top + (height - h) / 2)
-        pic = slide.shapes.add_picture(path, x, y, w, h)
+    pic = slide.shapes.add_picture(path, left, top, width, height)
+    if a > box_a:
+        crop = (1 - box_a / a) / 2
+        pic.crop_left = crop
+        pic.crop_right = crop
+    elif a < box_a:
+        crop = (1 - a / box_a) / 2
+        pic.crop_top = crop
+        pic.crop_bottom = crop
     if border:
-        pic.line.color.rgb = COLOR_GOLD
-        pic.line.width = Pt(1.0)
+        pic.line.color.rgb = line_color or GOLD
+        pic.line.width = line_w
     return pic
 
 
-# ---------- SHAPES ----------
+def fit_image(slide, path, left, top, width, height, border=False, line_color=None):
+    """Fit-inside (no crop), centered."""
+    a = img_aspect(path)
+    box_a = width / height
+    if a > box_a:
+        w = width
+        h = int(width / a)
+    else:
+        h = height
+        w = int(height * a)
+    x = int(left + (width - w) / 2)
+    y = int(top + (height - h) / 2)
+    pic = slide.shapes.add_picture(path, x, y, w, h)
+    if border:
+        pic.line.color.rgb = line_color or GOLD
+        pic.line.width = Pt(0.5)
+    return pic
+
+
+# ============= SHAPES =============
 def fill_solid(shape, rgb):
     shape.fill.solid()
     shape.fill.fore_color.rgb = rgb
     shape.line.fill.background()
 
 
-def add_rect(slide, left, top, width, height, rgb):
+def add_rect(slide, left, top, width, height, rgb, no_line=True):
     rect = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, left, top, width, height)
-    fill_solid(rect, rgb)
+    rect.fill.solid()
+    rect.fill.fore_color.rgb = rgb
+    if no_line:
+        rect.line.fill.background()
     return rect
 
 
-def add_background(slide):
-    add_rect(slide, 0, 0, SLIDE_W, SLIDE_H, COLOR_BG_DARK)
+def add_card(slide, left, top, width, height, fill=CARD, border=True,
+             border_color=None):
+    rect = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, left, top, width, height)
+    rect.fill.solid()
+    rect.fill.fore_color.rgb = fill
+    if border:
+        rect.line.color.rgb = border_color or GOLD_SOFT
+        rect.line.width = Pt(0.5)
+    else:
+        rect.line.fill.background()
+    return rect
 
 
-def add_thin_line(slide, left, top, length, vertical=False, color=None, weight=Pt(1)):
-    color = color or COLOR_GOLD
+def add_line(slide, left, top, length, vertical=False, color=None, weight=Pt(1)):
+    color = color or TEAL
     if vertical:
         ln = slide.shapes.add_connector(1, left, top, left, top + length)
     else:
@@ -169,8 +224,8 @@ def add_thin_line(slide, left, top, length, vertical=False, color=None, weight=P
 
 
 def add_text(slide, text, left, top, width, height,
-             font=FONT_TITLE, size=24, bold=False, color=COLOR_WHITE,
-             align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP, spacing=1.15,
+             font=FONT_DISPLAY, size=22, bold=False, color=INK_DARK,
+             align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP, spacing=1.20,
              italic=False, letter_spacing=None):
     tb = slide.shapes.add_textbox(left, top, width, height)
     tf = tb.text_frame
@@ -198,13 +253,20 @@ def add_text(slide, text, left, top, width, height,
     return tb
 
 
-# ---------- ANIMATION & TRANSITION (XML) ----------
+def add_dot(slide, x, y, d=Inches(0.10), color=None):
+    dot = slide.shapes.add_shape(MSO_SHAPE.OVAL, x, y, d, d)
+    dot.fill.solid()
+    dot.fill.fore_color.rgb = color or CORAL
+    dot.line.fill.background()
+    return dot
+
+
+# ============= ANIMATION (auto-play, all together) =============
 NS = {
-    "p": "http://schemas.openxmlformats.org/presentationml/2006/main",
-    "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
-    "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+    "p":   "http://schemas.openxmlformats.org/presentationml/2006/main",
+    "a":   "http://schemas.openxmlformats.org/drawingml/2006/main",
     "p14": "http://schemas.microsoft.com/office/powerpoint/2010/main",
-    "mc": "http://schemas.openxmlformats.org/markup-compatibility/2006",
+    "mc":  "http://schemas.openxmlformats.org/markup-compatibility/2006",
 }
 
 
@@ -212,14 +274,14 @@ def _q(prefix, tag):
     return "{%s}%s" % (NS[prefix], tag)
 
 
-# Different transitions per slide for variety
+# Variations of slide transitions per slide (8 slides + 1 wrap)
 TRANSITIONS = [
-    ("fade", {"thruBlk": "1"}),  # slide 1 cinematic black-fade
+    ("fade", {"thruBlk": "1"}),
     ("push", {"dir": "l"}),
     ("cover", {"dir": "r"}),
     ("split", {"orient": "horz", "dir": "out"}),
-    ("wipe", {"dir": "r"}),
     ("zoom", {"dir": "in"}),
+    ("wipe", {"dir": "r"}),
     ("push", {"dir": "u"}),
     ("cover", {"dir": "d"}),
     ("fade", {}),
@@ -233,7 +295,6 @@ def add_transition(slide, idx):
     altC = etree.Element(_q("mc", "AlternateContent"),
                          nsmap={"mc": NS["mc"]})
     altC.set(_q("mc", "Ignorable"), "p14")
-
     choice = etree.SubElement(altC, _q("mc", "Choice"),
                               nsmap={"p14": NS["p14"]})
     choice.set("Requires", "p14")
@@ -258,87 +319,70 @@ def add_transition(slide, idx):
         sld.append(altC)
 
 
-def _entrance_effect_xml(spid, delay_ms, duration_ms=600,
-                         node_type="afterEffect"):
-    return f'''
-    <p:par xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
-           xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
-      <p:cTn id="{{CTNID}}" fill="hold" nodeType="{node_type}">
-        <p:stCondLst>
-          <p:cond delay="{delay_ms}"/>
-        </p:stCondLst>
-        <p:childTnLst>
-          <p:par>
-            <p:cTn id="{{CTNID2}}" fill="hold">
-              <p:stCondLst><p:cond delay="0"/></p:stCondLst>
-              <p:childTnLst>
-                <p:par>
-                  <p:cTn id="{{CTNID3}}" presetID="10" presetClass="entr"
-                         presetSubtype="0" fill="hold" grpId="0" nodeType="withEffect">
-                    <p:stCondLst><p:cond delay="0"/></p:stCondLst>
-                    <p:childTnLst>
-                      <p:set>
-                        <p:cBhvr>
-                          <p:cTn id="{{CTNID4}}" dur="1" fill="hold">
-                            <p:stCondLst><p:cond delay="0"/></p:stCondLst>
-                          </p:cTn>
-                          <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
-                          <p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst>
-                        </p:cBhvr>
-                        <p:to><p:strVal val="visible"/></p:to>
-                      </p:set>
-                      <p:anim calcmode="lin" valueType="num">
-                        <p:cBhvr additive="base">
-                          <p:cTn id="{{CTNID5}}" dur="{duration_ms}" fill="hold"/>
-                          <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
-                          <p:attrNameLst><p:attrName>style.opacity</p:attrName></p:attrNameLst>
-                        </p:cBhvr>
-                        <p:tavLst>
-                          <p:tav tm="0"><p:val><p:fltVal val="0"/></p:val></p:tav>
-                          <p:tav tm="100000"><p:val><p:fltVal val="1"/></p:val></p:tav>
-                        </p:tavLst>
-                      </p:anim>
-                    </p:childTnLst>
-                  </p:cTn>
-                </p:par>
-              </p:childTnLst>
-            </p:cTn>
-          </p:par>
-        </p:childTnLst>
-      </p:cTn>
-    </p:par>
-    '''
-
-
-def add_animations(slide, shape_ids, base_delay=200, step=140):
+def add_animations_auto(slide, shape_ids, base_delay=0, step=40,
+                        duration_ms=550):
+    """
+    Add fade-in entrance animations that ALL fire AUTOMATICALLY when slide
+    appears (no click required). Slight stagger gives an elegant cascade,
+    but every element animates almost simultaneously and finishes quickly.
+    """
     if not shape_ids:
         return
     sld = slide._element
     for old in sld.findall(_q("p", "timing")):
         sld.remove(old)
 
-    effects = []
-    ctn_counter = [10]
+    # Build effect blocks (all withEffect except the first which is afterEffect
+    # so the whole group auto-plays right after slide enter)
+    counter = [10]
+
+    def next_id():
+        counter[0] += 1
+        return str(counter[0])
+
+    effects_xml = []
     for i, spid in enumerate(shape_ids):
+        node_type = "afterEffect" if i == 0 else "withEffect"
         delay = base_delay + i * step
-        eff_xml = _entrance_effect_xml(
-            spid, delay_ms=delay, duration_ms=700,
-            node_type="afterEffect" if i == 0 else "withEffect")
-        ids = []
-        for _ in range(5):
-            ctn_counter[0] += 1
-            ids.append(str(ctn_counter[0]))
-        eff_xml = (eff_xml.replace("{CTNID}", ids[0], 1)
-                          .replace("{CTNID2}", ids[1], 1)
-                          .replace("{CTNID3}", ids[2], 1)
-                          .replace("{CTNID4}", ids[3], 1)
-                          .replace("{CTNID5}", ids[4], 1))
-        effects.append(eff_xml)
+        c1, c2, c3, c4 = next_id(), next_id(), next_id(), next_id()
+        effects_xml.append(f'''
+            <p:par>
+              <p:cTn id="{c1}" presetID="10" presetClass="entr" presetSubtype="0"
+                     fill="hold" grpId="0" nodeType="{node_type}">
+                <p:stCondLst><p:cond delay="{delay}"/></p:stCondLst>
+                <p:childTnLst>
+                  <p:set>
+                    <p:cBhvr>
+                      <p:cTn id="{c2}" dur="1" fill="hold">
+                        <p:stCondLst><p:cond delay="0"/></p:stCondLst>
+                      </p:cTn>
+                      <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
+                      <p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst>
+                    </p:cBhvr>
+                    <p:to><p:strVal val="visible"/></p:to>
+                  </p:set>
+                  <p:anim calcmode="lin" valueType="num">
+                    <p:cBhvr additive="base">
+                      <p:cTn id="{c3}" dur="{duration_ms}" fill="hold"/>
+                      <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
+                      <p:attrNameLst><p:attrName>style.opacity</p:attrName></p:attrNameLst>
+                    </p:cBhvr>
+                    <p:tavLst>
+                      <p:tav tm="0"><p:val><p:fltVal val="0"/></p:val></p:tav>
+                      <p:tav tm="100000"><p:val><p:fltVal val="1"/></p:val></p:tav>
+                    </p:tavLst>
+                  </p:anim>
+                </p:childTnLst>
+              </p:cTn>
+            </p:par>
+        ''')
 
-    bld_entries = "".join(
-        f'<p:bldP spid="{sid}" grp="0"/>' for sid in shape_ids
-    )
+    bld = "".join(f'<p:bldP spid="{sid}" grp="0" animBg="1"/>' for sid in shape_ids)
 
+    # The KEY: outer <p:par> has <p:cond delay="0"/> (NOT "indefinite").
+    # delay="0" => animations auto-fire as soon as the slide appears.
+    # All inner effects use withEffect (after the first afterEffect) so they
+    # play simultaneously / lightly staggered without any user click.
     timing_xml = f'''
     <p:timing xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
               xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
@@ -349,7 +393,21 @@ def add_animations(slide, shape_ids, base_delay=200, step=140):
               <p:seq concurrent="1" nextAc="seek">
                 <p:cTn id="2" dur="indefinite" nodeType="mainSeq">
                   <p:childTnLst>
-                    {''.join(effects)}
+                    <p:par>
+                      <p:cTn id="3" fill="hold">
+                        <p:stCondLst><p:cond delay="0"/></p:stCondLst>
+                        <p:childTnLst>
+                          <p:par>
+                            <p:cTn id="4" fill="hold">
+                              <p:stCondLst><p:cond delay="0"/></p:stCondLst>
+                              <p:childTnLst>
+                                {''.join(effects_xml)}
+                              </p:childTnLst>
+                            </p:cTn>
+                          </p:par>
+                        </p:childTnLst>
+                      </p:cTn>
+                    </p:par>
                   </p:childTnLst>
                 </p:cTn>
                 <p:prevCondLst>
@@ -364,7 +422,7 @@ def add_animations(slide, shape_ids, base_delay=200, step=140):
         </p:par>
       </p:tnLst>
       <p:bldLst>
-        {bld_entries}
+        {bld}
       </p:bldLst>
     </p:timing>
     '''
@@ -379,363 +437,562 @@ def get_shape_id(shape):
     return None
 
 
-# ---------- HEADER / FOOTER ----------
-def add_section_header(slide, idx, section_title):
-    # gold left band
-    band = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE,
-                                  Inches(0), Inches(0),
-                                  Inches(0.18), HEADER_H + Inches(0.05))
-    fill_solid(band, COLOR_GOLD)
+# ============= HEADER / FOOTER =============
+def add_background(slide):
+    add_rect(slide, 0, 0, SLIDE_W, SLIDE_H, BG)
 
-    # brand small
-    add_text(slide, BRAND_NAME, Inches(0.55), Inches(0.20),
+
+def add_header(slide, idx, name):
+    # Top thin teal band
+    add_rect(slide, 0, 0, SLIDE_W, Inches(0.10), TEAL)
+    # left vertical accent (coral)
+    add_rect(slide, 0, Inches(0.10), Inches(0.10), HEADER_H + Inches(0.05), CORAL)
+    # Brand on left
+    add_text(slide, BRAND, PAD, Inches(0.30),
              Inches(6), Inches(0.35),
-             font=FONT_BODY, size=10, color=COLOR_GOLD, bold=True,
+             font=FONT_BODY, size=10, color=TEAL, bold=True,
              letter_spacing=600)
-    # SECTION number large
-    add_text(slide, f"SLIDE {idx:02d}",
-             SLIDE_W - Inches(2.6), Inches(0.20),
-             Inches(2.0), Inches(0.4),
-             font=FONT_BODY, size=10, color=COLOR_GOLD_LIGHT, bold=True,
-             align=PP_ALIGN.RIGHT, letter_spacing=600)
-
-    # main section title
-    add_text(slide, section_title.upper(),
-             Inches(0.55), Inches(0.55),
-             SLIDE_W - Inches(1.1), Inches(0.55),
-             font=FONT_TITLE, size=26, bold=True, color=COLOR_WHITE,
+    add_text(slide, TAGLINE, PAD, Inches(0.62),
+             Inches(6), Inches(0.30),
+             font=FONT_BODY, size=8.5, color=INK_MUTED, italic=True,
              letter_spacing=200)
 
-    # double rule under header
-    add_thin_line(slide, Inches(0.55), HEADER_H,
-                  SLIDE_W - Inches(1.1),
-                  color=COLOR_GOLD, weight=Pt(1.25))
-    add_thin_line(slide, Inches(0.55), HEADER_H + Emu(38000),
-                  SLIDE_W - Inches(1.1),
-                  color=COLOR_GOLD_DEEP, weight=Pt(0.5))
+    # Section kicker right
+    add_text(slide, SECTION_KICKER.get(name, name), SLIDE_W - Inches(4.0), Inches(0.30),
+             Inches(3.5), Inches(0.35),
+             font=FONT_BODY, size=10, color=CORAL, bold=True,
+             align=PP_ALIGN.RIGHT, letter_spacing=600)
+    add_text(slide, f"PAGE {idx:02d} / 09", SLIDE_W - Inches(4.0), Inches(0.62),
+             Inches(3.5), Inches(0.30),
+             font=FONT_BODY, size=8.5, color=INK_MUTED,
+             align=PP_ALIGN.RIGHT, letter_spacing=300)
+
+    # Section title - bold center-left
+    add_text(slide, SECTION_TITLE.get(name, name).upper(),
+             PAD, Inches(0.95),
+             SLIDE_W - PAD * 2, Inches(0.50),
+             font=FONT_DISPLAY, size=24, bold=True, color=INK_DARK,
+             letter_spacing=300)
+
+    # Decorative double-rule under header
+    add_line(slide, PAD, HEADER_H, SLIDE_W - PAD * 2,
+             color=TEAL, weight=Pt(1.25))
+    add_line(slide, PAD, HEADER_H + Emu(38000), Inches(1.5),
+             color=CORAL, weight=Pt(1.5))
 
 
-def add_section_footer(slide, idx, total=9):
-    add_thin_line(slide, Inches(0.55), SLIDE_H - Inches(0.55),
-                  SLIDE_W - Inches(1.1),
-                  color=COLOR_GOLD_DEEP, weight=Pt(0.5))
-    add_text(slide, f"BANI CUSTOM  ·  PREMIUM CRAFTED MERCHANDISE",
-             Inches(0.55), SLIDE_H - Inches(0.40),
-             Inches(8), Inches(0.3),
-             font=FONT_BODY, size=9, color=COLOR_MUTED,
+def add_footer(slide, idx):
+    add_line(slide, PAD, SLIDE_H - Inches(0.50), SLIDE_W - PAD * 2,
+             color=TEAL, weight=Pt(0.5))
+    add_text(slide, f"BANI CUSTOM  ·  CRAFTED MERCHANDISE & PACKAGING",
+             PAD, SLIDE_H - Inches(0.40),
+             Inches(8), Inches(0.30),
+             font=FONT_BODY, size=8.5, color=INK_MUTED,
              letter_spacing=400)
-    add_text(slide, f"{idx:02d} / {total:02d}",
+    add_text(slide, f"{idx:02d} / 09",
              SLIDE_W - Inches(2.0), SLIDE_H - Inches(0.40),
-             Inches(1.5), Inches(0.3),
-             font=FONT_BODY, size=9, color=COLOR_GOLD, bold=True,
+             Inches(1.5), Inches(0.30),
+             font=FONT_BODY, size=9, color=CORAL, bold=True,
              align=PP_ALIGN.RIGHT, letter_spacing=400)
 
 
-# ---------- LAYOUT BLOCKS ----------
-def add_panel(slide, left, top, width, height, color=COLOR_PANEL):
-    rect = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, left, top, width, height)
-    fill_solid(rect, color)
-    rect.line.color.rgb = COLOR_GOLD_DEEP
-    rect.line.width = Pt(0.75)
-    return rect
-
-
-def add_product_text(slide, prod, left, top, width, max_h, size_title=18,
-                     size_price=11, size_body=9.5, max_bullets=8,
-                     compact=False):
-    """Render product name + price + bullets within the area; returns total used height."""
+# ============= TEXT BLOCKS =============
+def render_product_textblock(slide, prod, left, top, width,
+                             title_size=20, price_size=12, body_size=10.5,
+                             max_bullets=8, accent_color=None):
+    accent_color = accent_color or CORAL
     title, price, bullets = parse_product_text(prod["text"])
     title = (title or prod["name"]).upper()
 
     cur_y = top
-    # title
-    h = Inches(0.42 if size_title >= 18 else 0.32)
-    add_text(slide, title, left, cur_y, width, h,
-             font=FONT_TITLE, size=size_title, bold=True, color=COLOR_WHITE,
-             letter_spacing=100)
-    cur_y += h + Inches(0.02)
 
-    # tiny gold rule
-    add_thin_line(slide, left, cur_y, Inches(0.6),
-                  color=COLOR_GOLD, weight=Pt(1.25))
+    # tiny accent block
+    accent = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE,
+                                    left, cur_y,
+                                    Inches(0.30), Inches(0.06))
+    accent.fill.solid()
+    accent.fill.fore_color.rgb = accent_color
+    accent.line.fill.background()
+    cur_y += Inches(0.13)
+
+    add_text(slide, title, left, cur_y, width, Inches(0.45),
+             font=FONT_DISPLAY, size=title_size, bold=True, color=INK_DARK,
+             letter_spacing=100, spacing=1.05)
+    cur_y += Inches(0.08 + title_size / 60)  # approx
+
+    # divider
+    add_line(slide, left, cur_y, width - Inches(0.20),
+             color=GOLD_SOFT, weight=Pt(0.5))
     cur_y += Inches(0.10)
 
-    # price
     if price:
-        add_text(slide, price.upper(), left, cur_y, width, Inches(0.32),
-                 font=FONT_BODY, size=size_price, bold=True,
-                 color=COLOR_GOLD_LIGHT, letter_spacing=300)
-        cur_y += Inches(0.34)
+        add_text(slide, price.upper(), left, cur_y, width, Inches(0.36),
+                 font=FONT_BODY, size=price_size, bold=True,
+                 color=accent_color, letter_spacing=300)
+        cur_y += Inches(price_size / 32 + 0.12)
 
-    # bullets
     if bullets:
         items = bullets[:max_bullets]
-        lines = [("·  " + b) for b in items]
-        body_h = max_h - (cur_y - top)
-        if body_h < Inches(0.4):
-            body_h = Inches(0.4)
-        add_text(slide, lines, left, cur_y, width, body_h,
-                 font=FONT_BODY, size=size_body, color=COLOR_SOFT,
-                 spacing=1.30 if not compact else 1.18)
-    return cur_y
+        lines = ["·  " + b for b in items]
+        add_text(slide, lines, left, cur_y, width, Inches(3.0),
+                 font=FONT_BODY, size=body_size, color=INK_BODY,
+                 spacing=1.30)
 
 
-# ---------- SLIDE 1 STYLE: 1 product, hero + spec + thumb strip ----------
-def render_single_product(slide, prod):
-    top = CONTENT_TOP
-    h_total = CONTENT_H
+# ============= SLIDE 1 (1 product, 7 photos) — Hero + spec + thumb strip =============
+def render_slide_1(slide, products):
+    prod = products[0]
     images = prod["images"]
-    n_img = len(images)
 
-    if n_img == 0:
-        # text-only
-        add_product_text(slide, prod, CONTENT_LEFT, top + Inches(0.5),
-                         CONTENT_W, h_total,
-                         size_title=42, size_price=18, size_body=14)
-        return
+    top = CONTENT_TOP
+    h = CONTENT_H
 
-    if n_img == 1:
-        # 1 image: hero left, text right
-        hero_w = Inches(7.0)
-        fit_image(slide, images[0], CONTENT_LEFT, top,
-                  hero_w, h_total - Inches(0.3))
-        add_product_text(slide, prod, CONTENT_LEFT + hero_w + Inches(0.45),
-                         top + Inches(0.2),
-                         CONTENT_W - hero_w - Inches(0.45),
-                         h_total - Inches(0.4),
-                         size_title=30, size_price=15, size_body=12)
-        return
+    # LEFT hero (cropped to 5:4) ~ 7" x 4.7"
+    hero_w = Inches(7.0)
+    hero_h = Inches(4.85)
+    crop_fill(slide, images[0], CONTENT_LEFT, top, hero_w, hero_h,
+              border=True, line_color=GOLD)
 
-    # 2..7 images: hero left + thumbs strip below + text right
-    if n_img <= 7:
-        hero_w = Inches(7.0)
-        hero_h = h_total - Inches(1.5)
-        fit_image(slide, images[0], CONTENT_LEFT, top, hero_w, hero_h)
-        # thumbs (n_img-1)
-        thumbs = images[1:]
+    # thumbs (6) below hero in a tight strip
+    thumbs = images[1:7]
+    if thumbs:
+        gap = Inches(0.12)
         n = len(thumbs)
-        gap = Inches(0.10)
-        tw = (hero_w - gap * (n - 1)) / max(n, 1)
-        th = Inches(1.20)
-        ty = top + hero_h + Inches(0.12)
+        tw = (hero_w - gap * (n - 1)) / n
+        th = h - hero_h - Inches(0.20)
+        ty = top + hero_h + Inches(0.20)
         for i, ip in enumerate(thumbs):
-            fit_image(slide, ip, CONTENT_LEFT + (tw + gap) * i, ty, tw, th)
-        # text right
-        add_product_text(slide, prod, CONTENT_LEFT + hero_w + Inches(0.45),
-                         top + Inches(0.2),
-                         CONTENT_W - hero_w - Inches(0.45),
-                         h_total - Inches(0.4),
-                         size_title=28, size_price=14, size_body=11.5)
-        return
+            crop_fill(slide, ip,
+                      CONTENT_LEFT + (tw + gap) * i, ty, tw, th,
+                      border=True, line_color=GOLD_SOFT)
 
-    # Many images (>=8): hero + grid + compact text
-    hero_w = Inches(5.0)
-    hero_h = Inches(3.6)
-    fit_image(slide, images[0], CONTENT_LEFT, top, hero_w, hero_h)
-    # text under hero
-    add_product_text(slide, prod, CONTENT_LEFT, top + hero_h + Inches(0.15),
-                     hero_w,
-                     h_total - hero_h - Inches(0.2),
-                     size_title=22, size_price=12, size_body=10,
-                     compact=True, max_bullets=6)
-    # grid of remaining
-    rest = images[1:]
-    grid_x = CONTENT_LEFT + hero_w + Inches(0.30)
-    grid_w = CONTENT_RIGHT - grid_x
-    grid_y = top
-    grid_h = h_total
-    cols = 4 if len(rest) > 9 else (4 if len(rest) > 6 else 3)
-    rows = (len(rest) + cols - 1) // cols
-    if rows > 5:
-        rows = 5
-        rest = rest[:cols * rows]
-    gap = Inches(0.08)
-    cw = (grid_w - gap * (cols - 1)) / cols
-    ch = (grid_h - gap * (rows - 1)) / rows
-    for i, ip in enumerate(rest[: cols * rows]):
-        r = i // cols
-        c = i % cols
-        x = grid_x + (cw + gap) * c
-        y = grid_y + (ch + gap) * r
-        fit_image(slide, ip, x, y, cw, ch)
+    # RIGHT — white card with product info
+    card_x = CONTENT_LEFT + hero_w + Inches(0.40)
+    card_w = CONTENT_RIGHT - card_x
+    add_card(slide, card_x, top, card_w, h, fill=CARD,
+             border=True, border_color=GOLD_SOFT)
+
+    pad = Inches(0.35)
+    render_product_textblock(slide, prod,
+                             card_x + pad, top + Inches(0.45),
+                             card_w - pad * 2,
+                             title_size=28, price_size=15, body_size=12)
+
+    # large "01" backdrop number on top-right corner of card
+    add_text(slide, "01", card_x + card_w - Inches(2.0), top + h - Inches(2.6),
+             Inches(1.8), Inches(2.4),
+             font=FONT_DISPLAY, size=140, bold=True,
+             color=GOLD_SOFT, align=PP_ALIGN.RIGHT)
 
 
-# ---------- 2 PRODUCTS ----------
-def render_two_products(slide, products):
+# ============= SLIDE 2 / 8 / 7 (2-3 products, side-by-side cards) =============
+def render_n_columns(slide, products, accents=None):
+    """N columns of product cards (2 or 3)."""
+    n = len(products)
+    accents = accents or [TEAL, CORAL, GOLD]
     top = CONTENT_TOP
-    h_total = CONTENT_H
+    h = CONTENT_H
     gap = Inches(0.30)
-    col_w = (CONTENT_W - gap) / 2
+    col_w = (CONTENT_W - gap * (n - 1)) / n
     for i, prod in enumerate(products):
         x = CONTENT_LEFT + (col_w + gap) * i
-        # decorative panel
-        # main image
+        accent = accents[i % len(accents)]
+
+        # card
+        add_card(slide, x, top, col_w, h, fill=CARD,
+                 border=True, border_color=GOLD_SOFT)
+        # accent corner ribbon (top-left)
+        add_rect(slide, x, top, Inches(0.30), Inches(0.06), accent)
+
         images = prod["images"]
-        text_h = Inches(2.0)
-        img_h = h_total - text_h - Inches(0.15)
-
+        # Hero image at top of card (cropped 5:3)
+        pad = Inches(0.25)
+        img_y = top + pad
+        img_w = col_w - pad * 2
+        img_h = Inches(3.5) if n == 2 else Inches(3.0)
         if images:
-            # hero on top, with optional thumbs
-            if len(images) <= 1:
-                fit_image(slide, images[0], x, top, col_w, img_h)
+            crop_fill(slide, images[0], x + pad, img_y, img_w, img_h,
+                      border=True, line_color=GOLD_SOFT)
+            # additional thumb row (if any)
+            extras = images[1:5]
+            if extras:
+                tg = Inches(0.08)
+                tn = len(extras)
+                tw = (img_w - tg * (tn - 1)) / tn
+                th = Inches(0.85)
+                tty = img_y + img_h + Inches(0.10)
+                for j, ip in enumerate(extras):
+                    crop_fill(slide, ip,
+                              x + pad + (tw + tg) * j, tty, tw, th,
+                              border=True, line_color=GOLD_SOFT)
+                txt_y = tty + th + Inches(0.18)
             else:
-                # hero takes ~75% width, thumbs in column right
-                hero_w = col_w * 0.66
-                fit_image(slide, images[0], x, top, hero_w, img_h)
-                tx = x + hero_w + Inches(0.10)
-                tw = col_w - hero_w - Inches(0.10)
-                rest = images[1:6]
-                if rest:
-                    th = (img_h - Inches(0.10) * (len(rest) - 1)) / len(rest)
-                    for j, ip in enumerate(rest):
-                        fit_image(slide, ip, tx, top + (th + Inches(0.10)) * j,
-                                  tw, th)
-        # text below
-        add_product_text(slide, prod, x, top + img_h + Inches(0.15),
-                         col_w, text_h,
-                         size_title=22, size_price=13, size_body=11,
-                         max_bullets=6)
+                txt_y = img_y + img_h + Inches(0.20)
+        else:
+            txt_y = img_y
+
+        # text block
+        render_product_textblock(slide, prod,
+                                 x + pad, txt_y,
+                                 col_w - pad * 2,
+                                 title_size=18 if n >= 3 else 22,
+                                 price_size=11 if n >= 3 else 13,
+                                 body_size=10 if n >= 3 else 11.5,
+                                 max_bullets=5 if n >= 3 else 7,
+                                 accent_color=accent)
 
 
-# ---------- 3 PRODUCTS ----------
-def render_three_products(slide, products):
+# ============= SLIDE 3 (4 products, 2x2) =============
+def render_2x2(slide, products):
+    accents = [TEAL, CORAL, GOLD, SAGE]
     top = CONTENT_TOP
-    h_total = CONTENT_H
-    gap = Inches(0.25)
-    col_w = (CONTENT_W - gap * 2) / 3
-    for i, prod in enumerate(products):
-        x = CONTENT_LEFT + (col_w + gap) * i
-        images = prod["images"]
-        text_h = Inches(2.4)
-        img_h = h_total - text_h - Inches(0.15)
-        if images:
-            if len(images) <= 1:
-                fit_image(slide, images[0], x, top, col_w, img_h)
-            else:
-                hero_w = col_w
-                hero_h = img_h * 0.72
-                fit_image(slide, images[0], x, top, hero_w, hero_h)
-                # thumb row below hero
-                rest = images[1:5]
-                if rest:
-                    th_h = img_h - hero_h - Inches(0.08)
-                    th_gap = Inches(0.08)
-                    th_w = (col_w - th_gap * (len(rest) - 1)) / len(rest)
-                    for j, ip in enumerate(rest):
-                        fit_image(slide, ip,
-                                  x + (th_w + th_gap) * j,
-                                  top + hero_h + Inches(0.08),
-                                  th_w, th_h)
-        add_product_text(slide, prod, x, top + img_h + Inches(0.15),
-                         col_w, text_h,
-                         size_title=18, size_price=11.5, size_body=10,
-                         max_bullets=6, compact=True)
-
-
-# ---------- 4 PRODUCTS (2x2) ----------
-def render_four_products(slide, products):
-    top = CONTENT_TOP
-    h_total = CONTENT_H
-    gap_x = Inches(0.30)
-    gap_y = Inches(0.25)
-    col_w = (CONTENT_W - gap_x) / 2
-    row_h = (h_total - gap_y) / 2
+    h = CONTENT_H
+    gx = Inches(0.25)
+    gy = Inches(0.20)
+    col_w = (CONTENT_W - gx) / 2
+    row_h = (h - gy) / 2
     for i, prod in enumerate(products):
         r = i // 2
         c = i % 2
-        x = CONTENT_LEFT + (col_w + gap_x) * c
-        y = top + (row_h + gap_y) * r
-        # split inside cell: image left, text right
-        img_w = col_w * 0.50
-        img_h = row_h - Inches(0.10)
-        text_w = col_w - img_w - Inches(0.20)
+        x = CONTENT_LEFT + (col_w + gx) * c
+        y = top + (row_h + gy) * r
+        accent = accents[i % len(accents)]
+
+        add_card(slide, x, y, col_w, row_h, fill=CARD,
+                 border=True, border_color=GOLD_SOFT)
+        add_rect(slide, x, y, Inches(0.30), Inches(0.06), accent)
+
+        # left half: image (cropped square-ish)
+        pad = Inches(0.20)
+        img_w = col_w * 0.42
+        img_h = row_h - pad * 2
         if prod["images"]:
-            fit_image(slide, prod["images"][0], x, y, img_w, img_h)
-            # second thumb (if any) below text or as small swatch
+            crop_fill(slide, prod["images"][0],
+                      x + pad, y + pad,
+                      img_w, img_h,
+                      border=True, line_color=GOLD_SOFT)
+            # tiny second-thumb slot if present
             if len(prod["images"]) > 1:
-                # tiny strip under image
-                rest = prod["images"][1:3]
-                if rest:
-                    th_h = Inches(0.55)
-                    th_gap = Inches(0.06)
-                    th_w = (img_w - th_gap * (len(rest) - 1)) / len(rest)
-                    # we need space - cap image height
-                    pass  # keep simple to avoid overlap
-        add_product_text(slide, prod,
-                         x + img_w + Inches(0.20), y + Inches(0.05),
-                         text_w, row_h - Inches(0.10),
-                         size_title=18, size_price=12, size_body=10.5,
-                         max_bullets=6, compact=True)
+                tw = Inches(0.55); th = Inches(0.55)
+                crop_fill(slide, prod["images"][1],
+                          x + pad + img_w - tw - Inches(0.06),
+                          y + pad + img_h - th - Inches(0.06),
+                          tw, th, border=True, line_color=CORAL)
+
+        # right half: text
+        tx = x + pad + img_w + Inches(0.18)
+        tw = col_w - (img_w + pad + Inches(0.18) + pad)
+        render_product_textblock(slide, prod,
+                                 tx, y + pad + Inches(0.05),
+                                 tw,
+                                 title_size=18, price_size=11.5, body_size=10.5,
+                                 max_bullets=6, accent_color=accent)
 
 
-# ---------- 5+ PRODUCTS (compact grid) ----------
-def render_grid_products(slide, products):
-    """For 5..8 products, use 4-col grid with image+name+price compact card."""
+# ============= SLIDE 4 (7 products, 4-col compact card grid) =============
+def render_compact_grid(slide, products):
+    """4-col x 2-row compact card grid (last row may have fewer cells)."""
+    accents = [TEAL, CORAL, GOLD, SAGE, TEAL_DEEP, CORAL_DEEP, GOLD_SOFT]
     top = CONTENT_TOP
-    h_total = CONTENT_H
+    h = CONTENT_H
     n = len(products)
     cols = 4
     rows = (n + cols - 1) // cols
-    gap_x = Inches(0.22)
-    gap_y = Inches(0.22)
-    col_w = (CONTENT_W - gap_x * (cols - 1)) / cols
-    row_h = (h_total - gap_y * (rows - 1)) / rows
+    gx = Inches(0.18)
+    gy = Inches(0.18)
+    col_w = (CONTENT_W - gx * (cols - 1)) / cols
+    row_h = (h - gy * (rows - 1)) / rows
+
     for i, prod in enumerate(products):
         r = i // cols
         c = i % cols
-        x = CONTENT_LEFT + (col_w + gap_x) * c
-        y = top + (row_h + gap_y) * r
-        img_h = row_h - Inches(1.40)
+        x = CONTENT_LEFT + (col_w + gx) * c
+        y = top + (row_h + gy) * r
+        accent = accents[i % len(accents)]
+
+        add_card(slide, x, y, col_w, row_h, fill=CARD,
+                 border=True, border_color=GOLD_SOFT)
+        # accent strip top
+        add_rect(slide, x, y, col_w, Inches(0.06), accent)
+
+        pad = Inches(0.18)
+        img_h = row_h * 0.55
+        img_w = col_w - pad * 2
         if prod["images"]:
-            fit_image(slide, prod["images"][0], x, y, col_w, img_h)
-        # title + price + 2-3 bullets
+            crop_fill(slide, prod["images"][0],
+                      x + pad, y + Inches(0.18),
+                      img_w, img_h,
+                      border=True, line_color=GOLD_SOFT)
+
+        # text
         title, price, bullets = parse_product_text(prod["text"])
         title = (title or prod["name"]).upper()
-        ty = y + img_h + Inches(0.08)
-        add_text(slide, title, x, ty, col_w, Inches(0.32),
-                 font=FONT_TITLE, size=13, bold=True, color=COLOR_WHITE,
-                 letter_spacing=100)
-        ty += Inches(0.34)
+        ty = y + Inches(0.18) + img_h + Inches(0.12)
+        add_text(slide, title, x + pad, ty, img_w, Inches(0.34),
+                 font=FONT_DISPLAY, size=12.5, bold=True,
+                 color=INK_DARK, letter_spacing=100)
+        ty += Inches(0.30)
         if price:
-            add_text(slide, price, x, ty, col_w, Inches(0.28),
-                     font=FONT_BODY, size=10, bold=True,
-                     color=COLOR_GOLD_LIGHT)
-            ty += Inches(0.30)
+            add_text(slide, price.upper(), x + pad, ty, img_w, Inches(0.28),
+                     font=FONT_BODY, size=10, bold=True, color=accent,
+                     letter_spacing=200)
+            ty += Inches(0.26)
         if bullets:
             small = bullets[:3]
             txt = " · ".join(small)
-            add_text(slide, txt, x, ty, col_w,
-                     row_h - (ty - y),
-                     font=FONT_BODY, size=8.5, color=COLOR_SOFT,
-                     spacing=1.20)
+            add_text(slide, txt, x + pad, ty, img_w,
+                     row_h - (ty - y) - Inches(0.12),
+                     font=FONT_BODY, size=8.5, color=INK_BODY,
+                     spacing=1.18)
 
 
-# ---------- BUILDER ----------
-def build_slide_for_section(prs, idx, section):
-    layout = prs.slide_layouts[6]
+# ============= SLIDE 5 — MEDALI 3D — Hero card + 11 photo grid =============
+def render_slide_5(slide, products):
+    prod = products[0]
+    images = prod["images"][:11]
+    title, _, _ = parse_product_text(prod["text"])
+    title = (title or prod["name"]).upper()
+
+    top = CONTENT_TOP
+    h = CONTENT_H
+
+    # LEFT card: spec + price tiers
+    card_w = Inches(4.6)
+    add_card(slide, CONTENT_LEFT, top, card_w, h, fill=CARD,
+             border=True, border_color=GOLD_SOFT)
+    # accent bar
+    add_rect(slide, CONTENT_LEFT, top, Inches(0.40), Inches(0.07), CORAL)
+
+    pad = Inches(0.30)
+    cy = top + Inches(0.45)
+    add_text(slide, title, CONTENT_LEFT + pad, cy,
+             card_w - pad * 2, Inches(0.55),
+             font=FONT_DISPLAY, size=28, bold=True, color=INK_DARK,
+             letter_spacing=200)
+    cy += Inches(0.65)
+
+    add_text(slide, "ZINC ALLOY · BRASS · STAINLESS",
+             CONTENT_LEFT + pad, cy, card_w - pad * 2, Inches(0.30),
+             font=FONT_BODY, size=10, bold=True, color=CORAL,
+             letter_spacing=400)
+    cy += Inches(0.35)
+
+    add_line(slide, CONTENT_LEFT + pad, cy, card_w - pad * 2,
+             color=GOLD_SOFT, weight=Pt(0.5))
+    cy += Inches(0.15)
+
+    add_text(slide, "STARTING FROM",
+             CONTENT_LEFT + pad, cy, card_w - pad * 2, Inches(0.25),
+             font=FONT_BODY, size=9, bold=True, color=INK_MUTED,
+             letter_spacing=400)
+    cy += Inches(0.25)
+    add_text(slide, "Rp 55.000 / pcs",
+             CONTENT_LEFT + pad, cy, card_w - pad * 2, Inches(0.5),
+             font=FONT_DISPLAY, size=24, bold=True, color=TEAL,
+             letter_spacing=100)
+    cy += Inches(0.55)
+
+    add_text(slide, "VOLUME PRICING",
+             CONTENT_LEFT + pad, cy, card_w - pad * 2, Inches(0.25),
+             font=FONT_BODY, size=9, bold=True, color=INK_MUTED,
+             letter_spacing=400)
+    cy += Inches(0.25)
+
+    # Price tier table
+    tiers = [
+        ("100  pcs",  "Rp 130.000"),
+        ("200  pcs",  "Rp 120.000"),
+        ("300  pcs",  "Rp 105.000"),
+        ("400  pcs",  "Rp  85.000"),
+        ("500  pcs",  "Rp  60.000"),
+        ("1000 pcs",  "Rp  55.000"),
+    ]
+    for q, p in tiers:
+        add_text(slide, q, CONTENT_LEFT + pad, cy,
+                 (card_w - pad * 2) * 0.5, Inches(0.30),
+                 font=FONT_BODY, size=11, color=INK_BODY)
+        add_text(slide, p, CONTENT_LEFT + pad + (card_w - pad * 2) * 0.5, cy,
+                 (card_w - pad * 2) * 0.5, Inches(0.30),
+                 font=FONT_BODY, size=11, bold=True, color=CORAL,
+                 align=PP_ALIGN.RIGHT)
+        cy += Inches(0.27)
+
+    cy += Inches(0.15)
+    add_line(slide, CONTENT_LEFT + pad, cy, card_w - pad * 2,
+             color=GOLD_SOFT, weight=Pt(0.5))
+    cy += Inches(0.12)
+    add_text(slide,
+             "Etching 2D & 3D casting · Plating gold, silver, copper, antique. Pengiriman seluruh Indonesia.",
+             CONTENT_LEFT + pad, cy, card_w - pad * 2, Inches(1.2),
+             font=FONT_BODY, size=10, color=INK_BODY, italic=True,
+             spacing=1.30)
+
+    # RIGHT — photo grid (4 cols x 3 rows = 12 cells, 11 used)
+    grid_x = CONTENT_LEFT + card_w + Inches(0.30)
+    grid_w = CONTENT_RIGHT - grid_x
+    cols = 4; rows = 3
+    gp = Inches(0.10)
+    cw = (grid_w - gp * (cols - 1)) / cols
+    ch = (h - gp * (rows - 1)) / rows
+    for i, ip in enumerate(images[: cols * rows]):
+        r = i // cols
+        c = i % cols
+        crop_fill(slide, ip,
+                  grid_x + (cw + gp) * c, top + (ch + gp) * r,
+                  cw, ch, border=True, line_color=GOLD_SOFT)
+
+
+# ============= SLIDE 6 — CUSTOM KIPAS — 3 variant strips + 18 photo grid =============
+def render_slide_6(slide, products):
+    prod = products[0]
+    images = prod["images"][:18]
+
+    top = CONTENT_TOP
+    h = CONTENT_H
+
+    # TOP strip: 3 variant cards horizontally
+    strip_h = Inches(1.55)
+    strip_y = top
+    n_variants = 3
+    gap_v = Inches(0.20)
+    var_w = (CONTENT_W - gap_v * (n_variants - 1)) / n_variants
+    variants = [
+        ("PVC PREMIUM",
+         "Rp 8.500 / pcs",
+         "MOQ 1000 pcs · diameter 15cm",
+         "Cetak 2 sisi · bebas pilih warna gagang",
+         CORAL),
+        ("STICKER PP 0,5mm",
+         "Rp 11.000 / pcs",
+         "MOQ 100 pcs · diameter 15cm",
+         "Full color 2 sisi · finishing punch die-cut",
+         TEAL),
+        ("CARTON",
+         "Rp 7.500 / pcs",
+         "MOQ 100 pcs · diameter 15 & 17cm",
+         "Cetak print 2 sisi · banyak pilihan warna",
+         GOLD),
+    ]
+    for i, (name, price, line1, line2, accent) in enumerate(variants):
+        x = CONTENT_LEFT + (var_w + gap_v) * i
+        add_card(slide, x, strip_y, var_w, strip_h,
+                 fill=CARD, border=True, border_color=GOLD_SOFT)
+        add_rect(slide, x, strip_y, Inches(0.30), Inches(0.06), accent)
+        pad = Inches(0.25)
+        add_text(slide, name, x + pad, strip_y + Inches(0.18),
+                 var_w - pad * 2, Inches(0.4),
+                 font=FONT_DISPLAY, size=15, bold=True, color=INK_DARK,
+                 letter_spacing=200)
+        add_text(slide, price, x + pad, strip_y + Inches(0.55),
+                 var_w - pad * 2, Inches(0.35),
+                 font=FONT_BODY, size=12.5, bold=True, color=accent,
+                 letter_spacing=200)
+        add_text(slide, line1, x + pad, strip_y + Inches(0.95),
+                 var_w - pad * 2, Inches(0.30),
+                 font=FONT_BODY, size=9.5, color=INK_BODY)
+        add_text(slide, line2, x + pad, strip_y + Inches(1.20),
+                 var_w - pad * 2, Inches(0.30),
+                 font=FONT_BODY, size=9.5, color=INK_BODY)
+
+    # BOTTOM grid: 6 cols x 3 rows = 18 cropped square thumbnails
+    grid_y = strip_y + strip_h + Inches(0.20)
+    grid_h = h - strip_h - Inches(0.20)
+    cols = 6
+    rows = 3
+    gp = Inches(0.08)
+    cw = (CONTENT_W - gp * (cols - 1)) / cols
+    ch = (grid_h - gp * (rows - 1)) / rows
+    for i, ip in enumerate(images):
+        r = i // cols
+        c = i % cols
+        crop_fill(slide, ip,
+                  CONTENT_LEFT + (cw + gp) * c,
+                  grid_y + (ch + gp) * r,
+                  cw, ch, border=True, line_color=GOLD_SOFT)
+
+
+# ============= SLIDE 9 — CUSTOM PACK — Hero + spec + 7 thumbs =============
+def render_slide_9(slide, products):
+    prod = products[0]
+    images = prod["images"]
+    top = CONTENT_TOP
+    h = CONTENT_H
+
+    # LEFT hero
+    hero_w = Inches(6.5)
+    hero_h = Inches(4.7)
+    crop_fill(slide, images[0], CONTENT_LEFT, top, hero_w, hero_h,
+              border=True, line_color=GOLD)
+
+    # Thumbs row below hero
+    thumbs = images[1:8]
+    if thumbs:
+        gap = Inches(0.10)
+        n = len(thumbs)
+        tw = (hero_w - gap * (n - 1)) / n
+        th = h - hero_h - Inches(0.20)
+        ty = top + hero_h + Inches(0.20)
+        for i, ip in enumerate(thumbs):
+            crop_fill(slide, ip,
+                      CONTENT_LEFT + (tw + gap) * i, ty, tw, th,
+                      border=True, line_color=GOLD_SOFT)
+
+    # RIGHT card
+    card_x = CONTENT_LEFT + hero_w + Inches(0.40)
+    card_w = CONTENT_RIGHT - card_x
+    add_card(slide, card_x, top, card_w, h, fill=CARD,
+             border=True, border_color=GOLD_SOFT)
+    add_rect(slide, card_x, top, Inches(0.40), Inches(0.07), CORAL)
+
+    pad = Inches(0.35)
+    render_product_textblock(slide, prod,
+                             card_x + pad, top + Inches(0.50),
+                             card_w - pad * 2,
+                             title_size=28, price_size=14, body_size=12)
+    # Big "09" backdrop
+    add_text(slide, "09", card_x + card_w - Inches(2.0), top + h - Inches(2.4),
+             Inches(1.8), Inches(2.2),
+             font=FONT_DISPLAY, size=140, bold=True,
+             color=GOLD_SOFT, align=PP_ALIGN.RIGHT)
+
+
+# ============= MASTER BUILDER =============
+def build_section_slide(prs, idx, section):
+    layout = prs.slide_layouts[6]  # blank
     s = prs.slides.add_slide(layout)
     add_background(s)
-    add_section_header(s, idx, SECTION_META.get(section["name"], section["name"]))
-    add_section_footer(s, idx)
+    add_header(s, idx, section["name"])
+    add_footer(s, idx)
 
     products = section["products"]
-    n = len(products)
-    if n == 0:
+    if not products:
         return s
-    if n == 1:
-        render_single_product(s, products[0])
-    elif n == 2:
-        render_two_products(s, products)
-    elif n == 3:
-        render_three_products(s, products)
-    elif n == 4:
-        render_four_products(s, products)
-    else:
-        render_grid_products(s, products)
 
-    # animations
+    name = section["name"]
+    if name == "SLIDE 1":
+        render_slide_1(s, products)
+    elif name == "SLIDE 5":
+        render_slide_5(s, products)
+    elif name == "SLIDE 6":
+        render_slide_6(s, products)
+    elif name == "SLIDE 9":
+        render_slide_9(s, products)
+    else:
+        n = len(products)
+        if n == 2:
+            render_n_columns(s, products, accents=[TEAL, CORAL])
+        elif n == 3:
+            render_n_columns(s, products, accents=[TEAL, CORAL, GOLD])
+        elif n == 4:
+            render_2x2(s, products)
+        elif n >= 5:
+            render_compact_grid(s, products)
+        else:
+            render_n_columns(s, products)
+
+    # Animations: ALL elements fade-in automatically together with slight stagger
     ids = [get_shape_id(sh) for sh in s.shapes if get_shape_id(sh)]
-    add_animations(s, ids, base_delay=200, step=100)
+    add_animations_auto(s, ids, base_delay=0, step=35, duration_ms=550)
     return s
 
 
@@ -747,9 +1004,8 @@ def build():
     sections = discover_products()
     slides = []
     for i, sec in enumerate(sections, 1):
-        slides.append(build_slide_for_section(prs, i, sec))
+        slides.append(build_section_slide(prs, i, sec))
 
-    # transitions per slide
     for i, s in enumerate(slides):
         add_transition(s, i)
 
