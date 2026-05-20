@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Extracted source materials (kept inside MATERI SLIDESHOW PPT.rar)
+/materi/
+
+# OS
+.DS_Store
+Thumbs.db
